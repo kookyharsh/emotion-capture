@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Emotion Captions</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Lora:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --scream:  #FF2400;
+  --excited: #FFB800;
+  --normal:  #EFEFEF;
+  --whisper: #5a5a5a;
+  --bg: #080808;
+}
+
+body {
+  background: var(--bg);
+  color: white;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: 'Lora', serif;
+  user-select: none;
+}
+
+/* ─── grain ─── */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADIAAAAyCAMAAAAp4XiDAAAAUVBMVEWFhYWDg4N3d3dtbW17e3t1dXWBgYGHh4t5eXlzc3OLi4ubm5uVlZWPj4+NjY19fX2JiYl/f39ra2uRkZGZmZlpaWmXl5dvb29xcXGTk5NnZ2c8TV1mAAAAG3RSTlNAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAvEOwtAAAAKklEQVR42uzBgQAAAADDoPtT32+AAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADgAUAAAQABAAGQpgAAAABJRU5ErkJggg==");
+  opacity: 0.035;
+  pointer-events: none;
+  z-index: 200;
+}
+
+/* ─── header ─── */
+.header {
+  padding: 16px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  flex-shrink: 0;
+}
+
+.logo {
+  font-size: 10px;
+  letter-spacing: 5px;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.25);
+}
+
+.emotion-pill {
+  font-size: 9px;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  padding: 5px 14px;
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 100px;
+  color: rgba(255,255,255,0.2);
+  transition: color 0.3s, border-color 0.3s, box-shadow 0.3s;
+}
+
+/* ─── waveform ─── */
+.viz-wrap {
+  padding: 0 24px;
+  flex-shrink: 0;
+  height: 64px;
+  display: flex;
+  align-items: center;
+}
+
+#viz {
+  width: 100%;
+  height: 64px;
+}
+
+/* ─── glow backdrop ─── */
+.glow {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  transition: background 0.6s;
+}
+
+/* ─── caption stage ─── */
+.stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 48px;
+  position: relative;
+  z-index: 1;
+}
+
+.caption-box {
+  text-align: center;
+  max-width: 900px;
+  width: 100%;
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  transition: color 0.15s, text-shadow 0.2s, font-family 0.2s;
+  line-height: 1.15;
+}
+
+.caption-placeholder {
+  font-size: 15px;
+  font-style: italic;
+  color: rgba(255,255,255,0.12);
+  letter-spacing: 0.5px;
+}
+
+.caption-word {
+  display: inline-block;
+  animation: wordIn 0.12s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  transform-origin: bottom center;
+}
+
+.caption-interim {
+  opacity: 0.45;
+  font-style: italic;
+}
+
+@keyframes wordIn {
+  from { transform: scale(0.5) translateY(8px); opacity: 0; }
+  to   { transform: scale(1) translateY(0);     opacity: 1; }
+}
+
+@keyframes shake {
+  0%,100% { transform: translate(0,0) rotate(0deg); }
+  10%     { transform: translate(-3px,-1px) rotate(-0.5deg); }
+  25%     { transform: translate(3px, 1px) rotate( 0.5deg); }
+  40%     { transform: translate(-2px, 2px) rotate(-0.3deg); }
+  60%     { transform: translate( 2px,-2px) rotate( 0.3deg); }
+  80%     { transform: translate(-1px, 1px) rotate(-0.2deg); }
+}
+
+.shaking { animation: shake 0.22s ease-in-out infinite; }
+
+@keyframes fadeGhost {
+  from { opacity: 0.25; }
+  to   { opacity: 0; }
+}
+
+.ghost-line {
+  position: absolute;
+  bottom: 20px;
+  left: 0; right: 0;
+  text-align: center;
+  font-size: 13px;
+  color: rgba(255,255,255,0.25);
+  font-family: 'Lora', serif;
+  animation: fadeGhost 3s ease forwards;
+  pointer-events: none;
+  padding: 0 48px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ─── vol bar ─── */
+.vol-bar {
+  position: fixed;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 140px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 4px;
+  overflow: hidden;
+  z-index: 10;
+}
+
+.vol-fill {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  border-radius: 4px;
+  transition: height 0.04s linear, background 0.2s;
+  background: rgba(255,255,255,0.3);
+}
+
+/* ─── controls ─── */
+.controls {
+  padding: 16px 24px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  border-top: 1px solid rgba(255,255,255,0.04);
+  flex-shrink: 0;
+}
+
+.btn {
+  background: none;
+  border: 1px solid rgba(255,255,255,0.15);
+  color: rgba(255,255,255,0.6);
+  padding: 10px 36px;
+  font-family: 'Lora', serif;
+  font-size: 13px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: all 0.2s;
+}
+.btn:hover { border-color: rgba(255,255,255,0.4); color: white; }
+.btn.active { border-color: var(--scream); color: var(--scream); }
+
+.status {
+  font-size: 10px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.2);
+  min-width: 100px;
+}
+
+/* ─── legend ─── */
+.legend {
+  position: fixed;
+  left: 16px;
+  bottom: 70px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 10;
+}
+.legend-item {
+  font-size: 9px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  opacity: 0.3;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.legend-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+}
+</style>
+</head>
+<body>
+
+<div class="glow" id="glow"></div>
+
+<div class="header">
+  <div class="logo">Emotion Captions</div>
+  <div class="emotion-pill" id="pill">IDLE</div>
+</div>
+
+<div class="viz-wrap">
+  <canvas id="viz"></canvas>
+</div>
+
+<div class="stage" id="stage">
+  <div class="caption-box" id="captionBox">
+    <span class="caption-placeholder">start speaking to see live captions</span>
+  </div>
+</div>
+
+<div class="vol-bar">
+  <div class="vol-fill" id="volFill"></div>
+</div>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:#FF2400"></div>scream</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#FFB800"></div>excited</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#EFEFEF"></div>normal</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#5a5a5a"></div>whisper</div>
+</div>
+
+<div class="controls">
+  <button class="btn" id="btn" onclick="toggle()">Start</button>
+  <div class="status" id="status">ready</div>
+</div>
+
+<script>
+// ── state ────────────────────────────────────────────────
+let running = false;
+let audioCtx, analyser, stream;
+let recognition;
+let rmsSmooth = 0;
+let raf;
+const FFT = 1024;
+const tData = new Float32Array(FFT);
+
+// ── dom refs ─────────────────────────────────────────────
+const pill       = document.getElementById('pill');
+const captionBox = document.getElementById('captionBox');
+const btn        = document.getElementById('btn');
+const statusEl   = document.getElementById('status');
+const volFill    = document.getElementById('volFill');
+const glow       = document.getElementById('glow');
+const canvas     = document.getElementById('viz');
+const ctx        = canvas.getContext('2d');
+
+// ── resize canvas ─────────────────────────────────────────
+function resize() {
+  canvas.width  = canvas.offsetWidth  * devicePixelRatio;
+  canvas.height = canvas.offsetHeight * devicePixelRatio;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ── emotion mapping ───────────────────────────────────────
+const EMOTIONS = {
+  scream:  { label:'SCREAMING', color:'#FF2400', shadow:'0 0 40px rgba(255,36,0,0.75), 0 0 100px rgba(255,36,0,0.25)', glow:'radial-gradient(ellipse at 50% 60%, rgba(255,36,0,0.1) 0%, transparent 65%)', font:"'Anton', sans-serif", style:'normal', volColor:'#FF2400' },
+  excited: { label:'EXCITED',   color:'#FFB800', shadow:'0 0 28px rgba(255,184,0,0.6)',  glow:'radial-gradient(ellipse at 50% 60%, rgba(255,184,0,0.07) 0%, transparent 65%)', font:"'Anton', sans-serif", style:'normal', volColor:'#FFB800' },
+  normal:  { label:'SPEAKING',  color:'#EFEFEF', shadow:'none',  glow:'none', font:"'Lora', serif",  style:'normal',  volColor:'rgba(255,255,255,0.5)' },
+  whisper: { label:'WHISPERING',color:'#4e4e4e', shadow:'none',  glow:'none', font:"'Lora', serif",  style:'italic',  volColor:'rgba(255,255,255,0.2)' },
+};
+
+function classify(rms) {
+  if (rms > 0.42) return 'scream';
+  if (rms > 0.18) return 'excited';
+  if (rms < 0.03) return 'whisper';
+  return 'normal';
+}
+
+function fontSize(rms) {
+  // clamp-mapped: whisper→18px, scream→min(10vw,110px)
+  const vw = window.innerWidth;
+  const minPx = 18, maxPx = Math.min(vw * 0.12, 110);
+  const t = Math.pow(Math.min(rms / 0.65, 1), 1.6);
+  return minPx + (maxPx - minPx) * t;
+}
+
+// ── rms ───────────────────────────────────────────────────
+function getRMS() {
+  if (!analyser) return 0;
+  analyser.getFloatTimeDomainData(tData);
+  let s = 0;
+  for (let i = 0; i < FFT; i++) s += tData[i] * tData[i];
+  return Math.sqrt(s / FFT);
+}
+
+// ── waveform draw ─────────────────────────────────────────
+function drawWave(em) {
+  const W = canvas.width  / devicePixelRatio;
+  const H = canvas.height / devicePixelRatio;
+  ctx.save();
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  ctx.clearRect(0, 0, W, H);
+
+  if (!analyser) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  analyser.getFloatTimeDomainData(tData);
+  const col = em ? EMOTIONS[em].color : '#fff';
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 1.5;
+  ctx.shadowColor = col;
+  ctx.shadowBlur = rmsSmooth > 0.15 ? 10 : 3;
+  ctx.globalAlpha = 0.75;
+  ctx.beginPath();
+
+  const step = W / FFT;
+  for (let i = 0; i < FFT; i++) {
+    const x = i * step;
+    const y = H / 2 + tData[i] * H * 1.8;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ── apply emotion to UI ───────────────────────────────────
+function applyEmotion(em) {
+  const e = EMOTIONS[em];
+  const fs = fontSize(rmsSmooth);
+
+  captionBox.style.fontSize     = fs + 'px';
+  captionBox.style.color        = e.color;
+  captionBox.style.textShadow   = e.shadow;
+  captionBox.style.fontFamily   = e.font;
+  captionBox.style.fontStyle    = e.style;
+
+  if (em === 'scream') captionBox.classList.add('shaking');
+  else captionBox.classList.remove('shaking');
+
+  pill.textContent    = running ? e.label : 'IDLE';
+  pill.style.color    = running ? e.color : 'rgba(255,255,255,0.2)';
+  pill.style.borderColor = running ? e.color : 'rgba(255,255,255,0.1)';
+  pill.style.boxShadow = running && em !== 'normal' && em !== 'whisper'
+    ? `0 0 12px ${e.color}55` : 'none';
+
+  glow.style.background = e.glow;
+
+  const volPct = Math.min(rmsSmooth / 0.55 * 100, 100);
+  volFill.style.height = volPct + '%';
+  volFill.style.background = e.volColor;
+}
+
+// ── main loop ─────────────────────────────────────────────
+function loop() {
+  const raw = getRMS();
+  // fast attack, slow decay
+  rmsSmooth = raw > rmsSmooth
+    ? rmsSmooth * 0.25 + raw * 0.75
+    : rmsSmooth * 0.90 + raw * 0.10;
+
+  const em = classify(rmsSmooth);
+  applyEmotion(em);
+  drawWave(em);
+  raf = requestAnimationFrame(loop);
+}
+
+// ── caption rendering ─────────────────────────────────────
+let clearTimer;
+let lastFinal = '';
+
+function showCaption(text, isFinal) {
+  if (!running) return;
+  clearTimeout(clearTimer);
+  captionBox.style.opacity = '1';
+
+  if (isFinal) {
+    lastFinal = text;
+    const words = text.trim().split(/\s+/);
+    captionBox.innerHTML = '';
+    words.forEach((w, i) => {
+      const span = document.createElement('span');
+      span.className = 'caption-word';
+      span.textContent = w;
+      span.style.animationDelay = (i * 0.04) + 's';
+      captionBox.appendChild(span);
+      if (i < words.length - 1) {
+        captionBox.appendChild(document.createTextNode('\u00a0'));
+      }
+    });
+
+    // ghost the phrase after 4s
+    clearTimer = setTimeout(() => {
+      captionBox.style.transition = 'opacity 0.6s';
+      captionBox.style.opacity = '0.18';
+      // add ghost line
+      const ghost = document.createElement('div');
+      ghost.className = 'ghost-line';
+      ghost.textContent = lastFinal;
+      document.getElementById('stage').appendChild(ghost);
+      ghost.addEventListener('animationend', () => ghost.remove());
+
+      setTimeout(() => {
+        if (running) {
+          captionBox.innerHTML = '';
+          captionBox.style.opacity = '1';
+        }
+      }, 700);
+    }, 3800);
+
+  } else {
+    // interim: show italicised single block
+    captionBox.innerHTML = `<span class="caption-word caption-interim" style="animation:none">${text}</span>`;
+  }
+}
+
+// ── start / stop ──────────────────────────────────────────
+async function start() {
+  console.log('Start called');
+  try {
+    statusEl.textContent = 'requesting mic...';
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    console.log('Mic access granted');
+  } catch (e) {
+    console.error('Mic access denied:', e);
+    statusEl.textContent = 'mic denied - check permissions in address bar';
+    alert('Microphone access denied. Please allow mic access and try again.');
+    return;
+  }
+
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = FFT;
+  analyser.smoothingTimeConstant = 0.75;
+  audioCtx.createMediaStreamSource(stream).connect(analyser);
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    console.error('SpeechRecognition not supported');
+    statusEl.textContent = 'speech api not supported';
+    alert('Speech Recognition not supported. Please use Chrome or Edge browser.');
+    return;
+  }
+  console.log('SpeechRecognition available');
+
+  recognition = new SR();
+  recognition.continuous     = true;
+  recognition.interimResults = true;
+  recognition.lang           = 'en-US';
+
+  recognition.onresult = (ev) => {
+    console.log('Speech detected:', ev.results);
+    const res = ev.results[ev.results.length - 1];
+    const text = res[0].transcript.trim();
+    console.log('Transcript:', text, 'isFinal:', res.isFinal);
+    showCaption(text, res.isFinal);
+  };
+
+  recognition.onerror = (ev) => {
+    console.error('Speech recognition error:', ev.error);
+    if (ev.error !== 'no-speech') {
+      statusEl.textContent = 'error: ' + ev.error;
+    }
+  };
+
+  recognition.onstart = () => {
+    console.log('Speech recognition started');
+    statusEl.textContent = 'listening...';
+  };
+
+  // auto-restart on end (browser cuts off ~60s)
+  recognition.onend = () => { 
+    console.log('Speech recognition ended. Running:', running);
+    if (running) {
+      console.log('Restarting recognition...');
+      try {
+        recognition.start();
+      } catch(e) {
+        console.error('Failed to restart:', e);
+        statusEl.textContent = 'restart failed';
+      }
+    }
+  };
+  
+  try {
+    recognition.start();
+    console.log('Recognition start called');
+  } catch(e) {
+    console.error('Failed to start recognition:', e);
+    statusEl.textContent = 'start failed: ' + e.message;
+  }
+
+  running = true;
+  captionBox.innerHTML = '';
+  btn.textContent = 'Stop';
+  btn.classList.add('active');
+  statusEl.textContent = 'listening...';
+
+  loop();
+}
+
+function stop() {
+  running = false;
+  cancelAnimationFrame(raf);
+  clearTimeout(clearTimer);
+
+  if (recognition) { try { recognition.stop(); } catch(e){} recognition = null; }
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  if (audioCtx) { audioCtx.close(); audioCtx = null; analyser = null; }
+
+  rmsSmooth = 0;
+  captionBox.innerHTML = '<span class="caption-placeholder">start speaking to see live captions</span>';
+  captionBox.style.fontSize   = '15px';
+  captionBox.style.color      = 'rgba(255,255,255,0.12)';
+  captionBox.style.textShadow = 'none';
+  captionBox.style.fontFamily = "'Lora', serif";
+  captionBox.style.fontStyle  = 'italic';
+  captionBox.style.opacity    = '1';
+  captionBox.classList.remove('shaking');
+
+  pill.textContent = 'IDLE';
+  pill.style.color = 'rgba(255,255,255,0.2)';
+  pill.style.borderColor = 'rgba(255,255,255,0.1)';
+  pill.style.boxShadow = 'none';
+  glow.style.background = 'none';
+  volFill.style.height = '0';
+
+  btn.textContent = 'Start';
+  btn.classList.remove('active');
+  statusEl.textContent = 'stopped';
+
+  drawWave(null);
+}
+
+function toggle() {
+  running ? stop() : start();
+}
+
+// draw idle line on load
+drawWave(null);
+</script>
+</body>
+</html>
